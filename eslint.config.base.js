@@ -185,9 +185,14 @@ export const BASE_RESTRICTED_SYNTAX = Object.freeze([
 	// a call, await, arithmetic, &&/|| stacks, object/array literals, ternaries…"
 	// [argument!=null] excludes bare `return;` (void returns) - the AST sets
 	// argument to null for void returns, not undefined, so this check is precise.
+	// [argument.type!='AwaitExpression'] excludes `return await <identifier>`:
+	// @typescript-eslint/return-await: "always" requires return await inside async
+	// functions so errors are caught in the same try/catch block. Banning return
+	// await would create an irreconcilable rule conflict that --fix cannot resolve
+	// (return-await re-inserts the await, then this selector flags it again).
 	{
 		selector:
-			"ReturnStatement[argument!=null][argument.type!='Identifier']",
+			"ReturnStatement[argument!=null][argument.type!='Identifier'][argument.type!='AwaitExpression']",
 		message:
 			"TypeScript Rules: Return only an identifier. Assign calls, await expressions, literals, and composite expressions to a named binding first.",
 	},

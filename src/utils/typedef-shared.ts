@@ -187,8 +187,9 @@ function isAsExpressionInitializer(
  * for a function parameter. For an `AssignmentPattern` (default value) the
  * initializer (`right`) is the inference source. For a `TSParameterProperty`
  * whose parameter is an `AssignmentPattern`, the nested initializer is the
- * inference source. Otherwise there is no inference node and `undefined` is
- * returned.
+ * inference source. A `RestElement` has no inference source - a rest
+ * parameter has no default value to infer from - so `undefined` is returned.
+ * Otherwise there is no inference node and `undefined` is returned.
  *
  * @param {TSESTree.Node} node - The parameter node to inspect.
  * @returns {TSESTree.Node | undefined} The inference node, or `undefined` when none applies.
@@ -216,6 +217,12 @@ function getInferenceNodeForParameter(
 			const nestedAssignment: TSESTree.AssignmentPattern = parameterProperty.parameter;
 			inferenceNode = nestedAssignment.right;
 		}
+		return inferenceNode;
+	}
+
+	if (
+		node.type === AST_NODE_TYPES.RestElement
+	) {
 		return inferenceNode;
 	}
 

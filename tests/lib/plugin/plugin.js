@@ -95,6 +95,50 @@ describe("plugin integration", () => {
 		);
 	});
 
+	it("reports only the bare parameter when a rest parameter is present", () => {
+		const linter = new Linter({ configType: "flat" });
+		const code = "function f(a, ...rest) {}";
+		const config = {
+			files: [
+				"**/*.ts",
+			],
+			plugins: {
+				[PLUGIN_NAMESPACE]: plugin,
+			},
+			rules: {
+				[RULE_CONFIG_KEY]: [
+					"error",
+					{
+						variableDeclaration: false,
+						parameter: true,
+					},
+				],
+			},
+			languageOptions: {
+				parser,
+				parserOptions: {
+					project: FIXTURE_TSCONFIG,
+				},
+			},
+		};
+
+		const result = linter.verifyAndFix(
+			code,
+			config,
+			FIXTURE_FILENAME,
+		);
+
+		assert.strictEqual(
+			result.messages.length,
+			1,
+			`expected only the bare parameter report, got ${JSON.stringify(result.messages)}`,
+		);
+		assert.strictEqual(
+			result.output,
+			"function f(a, ...rest) {}",
+		);
+	});
+
 	it("dogfooding: as-const literals that forced disable comments are not reported", () => {
 		const linter = new Linter({ configType: "flat" });
 		const config = {

@@ -274,6 +274,63 @@ const SKIP_GUARD_VALID_CASES = [
 	},
 ];
 
+/**
+ * Rest-parameter cases: the rule cannot infer a safe annotation for a rest
+ * parameter (the compiler infers `any[]` for an unannotated rest param), so
+ * rest parameters are suppressed entirely - both when already annotated and
+ * when left unannotated. All are expected to be VALID (no report).
+ */
+const REST_PARAM_VALID_CASES = [
+	{
+		name: "already-annotated rest parameter is not reported",
+		code: "function f(...args: number[]) {}",
+		options: [{ parameter: true }],
+	},
+	{
+		name: "unannotated rest parameter is not reported",
+		code: "function f(...args) {}",
+		options: [{ parameter: true }],
+	},
+	{
+		name: "already-annotated string-array rest parameter is not reported",
+		code: "function f(...rest: string[]) {}",
+		options: [{ parameter: true }],
+	},
+	{
+		name: "mixed annotated parameters with rest parameter are not reported",
+		code: "function f(a: number, ...rest: string[]) {}",
+		options: [{ parameter: true }],
+	},
+	{
+		name: "arrow function with annotated rest parameter is not reported",
+		code: "const f = (...args: number[]) => {}",
+		options: [{ arrowParameter: true, parameter: true }],
+	},
+];
+
+/**
+ * Rest-parameter cases that still report the non-rest parameters: a bare
+ * parameter reports without a fix (no inference node) and a default-value
+ * parameter reports with the inferred annotation, exactly as before. The
+ * trailing rest parameter is never reported.
+ */
+const REST_PARAM_INVALID_CASES = [
+	{
+		name: "bare parameter reports without fix when rest parameter is suppressed",
+		code: "function f(a, ...rest) {}",
+		output: null,
+		options: [{ parameter: true }],
+		errors: [namedError("a")],
+	},
+	{
+		name: "default-value parameter is fixed when rest parameter is suppressed",
+		code: "function f(a = 1, ...rest) {}",
+		output: "function f(a: number = 1, ...rest) {}",
+		options: [{ parameter: true }],
+		errors: [namedError("a")],
+	},
+];
+
 ruleTester.run("typedef", typedefRule, {
 	valid: [
 		...VALID_CASES.map((c) => ({
@@ -294,15 +351,31 @@ ruleTester.run("typedef", typedefRule, {
 			options: c.options,
 			filename: c.filename ?? FIXTURE_PATH,
 		})),
+		...REST_PARAM_VALID_CASES.map((c) => ({
+			name: c.name,
+			code: c.code,
+			options: c.options,
+			filename: c.filename ?? FIXTURE_PATH,
+		})),
 	],
-	invalid: INVALID_CASES.map((c) => ({
-		name: c.name,
-		code: c.code,
-		output: c.output,
-		options: c.options,
-		filename: FIXTURE_PATH,
-		errors: c.errors,
-	})),
+	invalid: [
+		...INVALID_CASES.map((c) => ({
+			name: c.name,
+			code: c.code,
+			output: c.output,
+			options: c.options,
+			filename: FIXTURE_PATH,
+			errors: c.errors,
+		})),
+		...REST_PARAM_INVALID_CASES.map((c) => ({
+			name: c.name,
+			code: c.code,
+			output: c.output,
+			options: c.options,
+			filename: FIXTURE_PATH,
+			errors: c.errors,
+		})),
+	],
 });
 
 /**
@@ -493,7 +566,14 @@ describe("debug option", () => {
 	});
 
 	debugRuleTester.run("typedef", typedefRule, {
-		valid: [],
+		valid: [
+			{
+				name: "debug rest parameter is suppressed without a report",
+				code: "function f(...rest) {}",
+				options: [{ parameter: true, debug: true }],
+				filename: FIXTURE_PATH,
+			},
+		],
 		invalid: [
 			{
 				name: "debug does not mutate fix output",
