@@ -60,11 +60,16 @@ function isVariableDeclaratorInLoop(
 /**
  * Evaluates whether a `VariableDeclarator` should be skipped by the rule.
  *
+ * A destructuring pattern id is always skipped by this predicate. When the
+ * matching destructuring option is enabled, the `ArrayPattern` or
+ * `ObjectPattern` visitor is the single reporter for the binding, so
+ * reporting from the `VariableDeclarator` visitor would emit a duplicate
+ * message at the same position. When the option is disabled, no visitor
+ * reports destructured bindings at all, mirroring `@typescript-eslint/typedef`.
+ *
  * @param {ShouldSkipVariableDeclaratorParams} params - The parameters object.
  * @param {TSESTree.VariableDeclarator} params.node - The variable declarator to inspect.
  * @param {boolean} params.variableDeclaration - Whether the variableDeclaration option is enabled.
- * @param {boolean} params.arrayDestructuring - Whether the arrayDestructuring option is enabled.
- * @param {boolean} params.objectDestructuring - Whether the objectDestructuring option is enabled.
  * @param {boolean} params.variableDeclarationIgnoreFunction - Whether function initializers are ignored.
  * @returns {boolean} `true` when the declarator should be skipped, otherwise `false`.
  */
@@ -74,8 +79,6 @@ function shouldSkipVariableDeclarator(
 	const {
 		node,
 		variableDeclaration,
-		arrayDestructuring,
-		objectDestructuring,
 		variableDeclarationIgnoreFunction,
 	}: ShouldSkipVariableDeclaratorParams = params;
 
@@ -108,7 +111,6 @@ function shouldSkipVariableDeclarator(
 
 	const isArrayPattern: boolean = (
 		node.id.type === AST_NODE_TYPES.ArrayPattern
-		&& arrayDestructuring === false
 	);
 
 	if (
@@ -120,7 +122,6 @@ function shouldSkipVariableDeclarator(
 
 	const isObjectPattern: boolean = (
 		node.id.type === AST_NODE_TYPES.ObjectPattern
-		&& objectDestructuring === false
 	);
 
 	if (

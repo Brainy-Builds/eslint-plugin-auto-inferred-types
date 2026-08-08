@@ -28,6 +28,14 @@ import type {
  * rule has no inference node for them and cannot produce a safe annotation
  * (the compiler infers `any[]`, which the safety guards skip anyway).
  *
+ * Destructuring patterns defer to the `ArrayPattern` and `ObjectPattern`
+ * visitors: when the matching destructuring option is enabled, the pattern
+ * visitor is the single reporter for the pattern, so reporting here would
+ * emit a duplicate message at the same position. When the option is disabled
+ * the pattern is reported here (for an unannotated destructured parameter
+ * without an inference node this mirrors `@typescript-eslint/typedef`'s
+ * report-without-a-fix behavior).
+ *
  * @param {CheckParametersParams} params - The parameters object.
  * @param {TypedefRuleContext} params.ruleContext - The bundled rule context and resolved options.
  * @param {TSESTree.Parameter[]} params.params - The parameter nodes to check.
@@ -80,6 +88,27 @@ function checkParameters(
 				detail: {
 					nodeType: "RestElement",
 					reason: "rest-parameter-no-inference",
+				},
+			});
+			continue;
+		}
+
+		if (
+			(
+				param.type === AST_NODE_TYPES.ObjectPattern
+				&& ruleContext.options.objectDestructuring === true
+			)
+			|| (
+				param.type === AST_NODE_TYPES.ArrayPattern
+				&& ruleContext.options.arrayDestructuring === true
+			)
+		) {
+			logDebug({
+				enabled: ruleContext.options.debug,
+				label: "skip",
+				detail: {
+					nodeType: param.type,
+					reason: "destructuring-pattern-deferred-to-visitor",
 				},
 			});
 			continue;

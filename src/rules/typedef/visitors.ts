@@ -63,8 +63,6 @@ function visitVariableDeclarator(
 	const shouldSkip: boolean = shouldSkipVariableDeclarator({
 		node,
 		variableDeclaration: options.variableDeclaration,
-		arrayDestructuring: options.arrayDestructuring,
-		objectDestructuring: options.objectDestructuring,
 		variableDeclarationIgnoreFunction: options.variableDeclarationIgnoreFunction,
 	});
 

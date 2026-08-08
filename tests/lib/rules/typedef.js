@@ -331,6 +331,284 @@ const REST_PARAM_INVALID_CASES = [
 	},
 ];
 
+/**
+ * `variableDeclarationIgnoreFunction: true` skips function-valued
+ * initializers (arrow functions and function expressions) for
+ * `variableDeclaration` reports - the inferred call signature is left to the
+ * reader and the rule stays out of the way. Plain value initializers are
+ * still reported and fixed.
+ */
+const IGNORE_FUNCTION_VALID_CASES = [
+	{
+		name: "arrow function initializer is ignored with variableDeclarationIgnoreFunction",
+		code: "const f = () => 1;",
+		options: [{ variableDeclaration: true, variableDeclarationIgnoreFunction: true }],
+	},
+	{
+		name: "function expression initializer is ignored with variableDeclarationIgnoreFunction",
+		code: "const f = function () { return 1; };",
+		options: [{ variableDeclaration: true, variableDeclarationIgnoreFunction: true }],
+	},
+];
+
+/**
+ * Counterpart of `IGNORE_FUNCTION_VALID_CASES`: the ignore flag only covers
+ * function initializers. A plain value still reports and is fixed, and
+ * turning the flag off restores reporting for arrow functions (whose inferred
+ * call signature `() => number` becomes the annotation).
+ */
+const IGNORE_FUNCTION_INVALID_CASES = [
+	{
+		name: "plain value initializer still reports with variableDeclarationIgnoreFunction",
+		code: "const f = 1;",
+		output: "const f: number = 1;",
+		options: [{ variableDeclaration: true, variableDeclarationIgnoreFunction: true }],
+		errors: [namedError("f")],
+	},
+	{
+		name: "arrow function initializer reports when ignore flag is off",
+		code: "const f = () => 1;",
+		output: "const f: () => number = () => 1;",
+		options: [{ variableDeclaration: true }],
+		errors: [namedError("f")],
+	},
+];
+
+/**
+ * `propertyDeclaration: true` visits `TSPropertySignature` and
+ * `TSIndexSignature` nodes inside interfaces. An annotated property is
+ * already typed and must not be reported.
+ */
+const PROPERTY_SIGNATURE_VALID_CASES = [
+	{
+		name: "annotated property signature is not reported",
+		code: "interface I { x: string; }",
+		options: [{ propertyDeclaration: true }],
+	},
+];
+
+/**
+ * `propertyDeclaration: true` reports untyped interface members. A named
+ * property reports with the member name; an index signature has no binding
+ * name and reports anonymously. Neither has an inference node, so neither
+ * gets a fix.
+ */
+const PROPERTY_SIGNATURE_INVALID_CASES = [
+	{
+		name: "untyped property signature reports without fix",
+		code: "interface I { x; }",
+		output: null,
+		options: [{ propertyDeclaration: true }],
+		errors: [namedError("x")],
+	},
+	{
+		name: "untyped index signature reports anonymously without fix",
+		code: "interface I { [k: string]; }",
+		output: null,
+		options: [{ propertyDeclaration: true }],
+		errors: [{ messageId: "expectedTypedef" }],
+	},
+];
+
+/**
+ * `parameter: true` also covers TypeScript parameter properties
+ * (`constructor(private x: number)`). An already-annotated parameter
+ * property is not reported.
+ */
+const PARAMETER_PROPERTY_VALID_CASES = [
+	{
+		name: "annotated parameter property is not reported",
+		code: "class C { constructor(private x: number) {} }",
+		options: [{ parameter: true }],
+	},
+];
+
+/**
+ * `parameter: true` reports untyped parameter properties. A bare parameter
+ * property has no inference node and reports without a fix; one with a
+ * default value infers the annotation from the initializer.
+ */
+const PARAMETER_PROPERTY_INVALID_CASES = [
+	{
+		name: "bare parameter property reports without fix",
+		code: "class C { constructor(private x) {} }",
+		output: null,
+		options: [{ parameter: true }],
+		errors: [namedError("x")],
+	},
+	{
+		name: "parameter property with default infers number",
+		code: "class C { constructor(public x = 1) {} }",
+		output: "class C { constructor(public x: number = 1) {} }",
+		options: [{ parameter: true }],
+		errors: [namedError("x")],
+	},
+];
+
+/**
+ * Parameter default-value inference: a string-literal default widens to
+ * `string` (same widening rule as the existing number-literal default case).
+ */
+const DEFAULT_VALUE_PARAMETER_CASES = [
+	{
+		name: "function parameter with string default infers string",
+		code: "function f(a = \"x\") {}",
+		output: "function f(a: string = \"x\") {}",
+		options: [{ parameter: true }],
+		errors: [namedError("a")],
+	},
+];
+
+/**
+ * Destructuring edge cases for the `objectDestructuring` /
+ * `arrayDestructuring` options. An annotated object pattern is skipped; a
+ * `for...of` declarator is skipped via the for-of context predicate even when
+ * it destructures an array pattern.
+ */
+const DESTRUCTURING_EDGE_VALID_CASES = [
+	{
+		name: "annotated object destructuring pattern is not reported",
+		code: "const { a }: { a: number } = { a: 1 };",
+		options: [{ objectDestructuring: true, variableDeclaration: true }],
+	},
+	{
+		name: "for-of array destructuring declarator is not reported",
+		code: "for (const [a] of [[1]]) {}",
+		options: [{ arrayDestructuring: true, variableDeclaration: true }],
+	},
+];
+
+/**
+ * Option-overlap valid cases: when a destructuring option is enabled together
+ * with the option of its containing declaration, the destructuring pattern
+ * visitor is the single reporter and an already-annotated pattern must not
+ * be reported by either visitor. Annotated destructured function parameters
+ * are likewise silent under both options.
+ */
+const DESTRUCTURING_OPTION_OVERLAP_VALID_CASES = [
+	{
+		name: "annotated array pattern is not reported with both array and variable options",
+		code: "const [a]: number[] = [1];",
+		options: [{ variableDeclaration: true, arrayDestructuring: true }],
+	},
+	{
+		name: "annotated object parameter is not reported with both object and parameter options",
+		code: "function f({ a }: { a: number }) {}",
+		options: [{ parameter: true, objectDestructuring: true }],
+	},
+	{
+		name: "annotated array parameter is not reported with both array and parameter options",
+		code: "function f([a]: number[]) {}",
+		options: [{ parameter: true, arrayDestructuring: true }],
+	},
+];
+
+/**
+ * String-literal-union edge cases. An already-annotated union (const or
+ * parameter) is not reported, and an `as`-expression initializer carrying a
+ * union type is skipped by the same as-expression predicate that skips
+ * `as const` literals.
+ */
+const UNION_LITERAL_VALID_CASES = [
+	{
+		name: "annotated string-literal-union const is not reported",
+		code: "const s: \"a\" | \"b\" = \"a\";",
+		options: [{ variableDeclaration: true }],
+	},
+	{
+		name: "annotated string-literal-union parameter is not reported",
+		code: "function f(a: \"a\" | \"b\") {}",
+		options: [{ parameter: true }],
+	},
+	{
+		name: "as-expression union initializer is skipped",
+		code: "const u = \"a\" as \"a\" | \"b\";",
+		options: [{ variableDeclaration: true }],
+	},
+];
+
+/**
+ * Untyped object destructuring: the whole pattern is annotated as one
+ * structural type derived from the initializer (the object pattern reports
+ * anonymously, not per member).
+ *
+ * NOTE: only `objectDestructuring` is enabled here. Enabling
+ * `variableDeclaration` alongside it produces TWO identical reports for the
+ * same pattern (one from the `ObjectPattern` visitor, one from the
+ * `VariableDeclarator` visitor) - a duplicate-report bug tracked separately.
+ */
+const DESTRUCTURING_EDGE_INVALID_CASES = [
+	{
+		name: "untyped object destructuring annotates the whole pattern",
+		code: "const { a } = { a: 1 };",
+		output: "const { a }: { a: number; } = { a: 1 };",
+		options: [{ objectDestructuring: true }],
+		errors: [{ messageId: "expectedTypedef" }],
+	},
+];
+
+/**
+ * Option-overlap invalid cases: a destructuring option enabled together with
+ * the option of its containing declaration must produce EXACTLY ONE report
+ * for the unannotated pattern - the pattern visitor reports and the
+ * containing-declaration path defers. A destructured function parameter has
+ * no inference source (no enclosing declarator), so its single report is
+ * emitted without a fix; a destructured variable declarator is fixed with
+ * the inferred structural type.
+ */
+const DESTRUCTURING_OPTION_OVERLAP_INVALID_CASES = [
+	{
+		name: "untyped object pattern reports once with both object and variable options",
+		code: "const { a } = { a: 1 };",
+		output: "const { a }: { a: number; } = { a: 1 };",
+		options: [{ variableDeclaration: true, objectDestructuring: true }],
+		errors: [{ messageId: "expectedTypedef" }],
+	},
+	{
+		name: "untyped array pattern reports once with both array and variable options",
+		code: "const [a] = [1];",
+		output: "const [a]: [number] = [1];",
+		options: [{ variableDeclaration: true, arrayDestructuring: true }],
+		errors: [{ messageId: "expectedTypedef" }],
+	},
+	{
+		name: "untyped object parameter reports once with both object and parameter options",
+		code: "function f({ a }) {}",
+		output: null,
+		options: [{ parameter: true, objectDestructuring: true }],
+		errors: [{ messageId: "expectedTypedef" }],
+	},
+	{
+		name: "untyped object arrow parameter reports once with both object and arrow options",
+		code: "const f = ({ a }) => {}",
+		output: null,
+		options: [{ arrowParameter: true, objectDestructuring: true }],
+		errors: [{ messageId: "expectedTypedef" }],
+	},
+	{
+		name: "untyped array parameter reports once with both array and parameter options",
+		code: "function f([a]) {}",
+		output: null,
+		options: [{ parameter: true, arrayDestructuring: true }],
+		errors: [{ messageId: "expectedTypedef" }],
+	},
+];
+
+/**
+ * A declaration without an initializer (`let x;`) has no inference node, so
+ * it reports the missing annotation without a fix (the compiler only knows
+ * the implicit `undefined`-union type, which is not a safe annotation).
+ */
+const DECLARATION_NO_INIT_CASES = [
+	{
+		name: "let declaration without initializer reports without fix",
+		code: "let x;",
+		output: null,
+		options: [{ variableDeclaration: true }],
+		errors: [namedError("x")],
+	},
+];
+
 ruleTester.run("typedef", typedefRule, {
 	valid: [
 		...VALID_CASES.map((c) => ({
@@ -357,6 +635,42 @@ ruleTester.run("typedef", typedefRule, {
 			options: c.options,
 			filename: c.filename ?? FIXTURE_PATH,
 		})),
+		...IGNORE_FUNCTION_VALID_CASES.map((c) => ({
+			name: c.name,
+			code: c.code,
+			options: c.options,
+			filename: c.filename ?? FIXTURE_PATH,
+		})),
+		...PROPERTY_SIGNATURE_VALID_CASES.map((c) => ({
+			name: c.name,
+			code: c.code,
+			options: c.options,
+			filename: c.filename ?? FIXTURE_PATH,
+		})),
+		...PARAMETER_PROPERTY_VALID_CASES.map((c) => ({
+			name: c.name,
+			code: c.code,
+			options: c.options,
+			filename: c.filename ?? FIXTURE_PATH,
+		})),
+		...DESTRUCTURING_EDGE_VALID_CASES.map((c) => ({
+			name: c.name,
+			code: c.code,
+			options: c.options,
+			filename: c.filename ?? FIXTURE_PATH,
+		})),
+		...DESTRUCTURING_OPTION_OVERLAP_VALID_CASES.map((c) => ({
+			name: c.name,
+			code: c.code,
+			options: c.options,
+			filename: c.filename ?? FIXTURE_PATH,
+		})),
+		...UNION_LITERAL_VALID_CASES.map((c) => ({
+			name: c.name,
+			code: c.code,
+			options: c.options,
+			filename: c.filename ?? FIXTURE_PATH,
+		})),
 	],
 	invalid: [
 		...INVALID_CASES.map((c) => ({
@@ -368,6 +682,62 @@ ruleTester.run("typedef", typedefRule, {
 			errors: c.errors,
 		})),
 		...REST_PARAM_INVALID_CASES.map((c) => ({
+			name: c.name,
+			code: c.code,
+			output: c.output,
+			options: c.options,
+			filename: FIXTURE_PATH,
+			errors: c.errors,
+		})),
+		...IGNORE_FUNCTION_INVALID_CASES.map((c) => ({
+			name: c.name,
+			code: c.code,
+			output: c.output,
+			options: c.options,
+			filename: FIXTURE_PATH,
+			errors: c.errors,
+		})),
+		...PROPERTY_SIGNATURE_INVALID_CASES.map((c) => ({
+			name: c.name,
+			code: c.code,
+			output: c.output,
+			options: c.options,
+			filename: FIXTURE_PATH,
+			errors: c.errors,
+		})),
+		...PARAMETER_PROPERTY_INVALID_CASES.map((c) => ({
+			name: c.name,
+			code: c.code,
+			output: c.output,
+			options: c.options,
+			filename: FIXTURE_PATH,
+			errors: c.errors,
+		})),
+		...DEFAULT_VALUE_PARAMETER_CASES.map((c) => ({
+			name: c.name,
+			code: c.code,
+			output: c.output,
+			options: c.options,
+			filename: FIXTURE_PATH,
+			errors: c.errors,
+		})),
+		...DESTRUCTURING_EDGE_INVALID_CASES.map((c) => ({
+			name: c.name,
+			code: c.code,
+			output: c.output,
+			options: c.options,
+			filename: FIXTURE_PATH,
+			errors: c.errors,
+		})),
+		...DESTRUCTURING_OPTION_OVERLAP_INVALID_CASES.map((c) => ({
+			name: c.name,
+			code: c.code,
+			output: c.output,
+			options: c.options,
+			filename: FIXTURE_PATH,
+			errors: c.errors,
+		})),
+		...DECLARATION_NO_INIT_CASES.map((c) => ({
 			name: c.name,
 			code: c.code,
 			output: c.output,
@@ -501,7 +871,6 @@ const AUTO_IMPORT_INVALID_CASES = [
 		options: [{ variableDeclaration: true, arrayDestructuring: true }],
 		filename: "tests/fixtures/test-react.tsx",
 		errors: [
-			{ messageId: "expectedTypedef" },
 			{ messageId: "expectedTypedef" },
 		],
 	},

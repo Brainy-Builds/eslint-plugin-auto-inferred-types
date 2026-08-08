@@ -10,6 +10,9 @@
  */
 
 import assert from "node:assert/strict";
+import {
+	readFileSync,
+} from "node:fs";
 
 import * as parser from "@typescript-eslint/parser";
 import {
@@ -23,6 +26,9 @@ import plugin, {
 
 const FIXTURE_FILENAME = "tests/fixtures/inline.ts";
 const FIXTURE_TSCONFIG = "./tests/fixtures/tsconfig.json";
+const AUTOIMPORT_FIXTURE_FILENAME = "tests/fixtures/test-autoimport-untyped.ts";
+const VALUE_COLLISION_FIXTURE_FILENAME = "tests/fixtures/test-value-collision.ts";
+const TOP_IMPORT_FIXTURE_FILENAME = "tests/fixtures/test-top-import.ts";
 const PLUGIN_NAMESPACE = "auto-inferred-types";
 const RULE_CONFIG_KEY = "auto-inferred-types/typedef";
 
@@ -92,6 +98,403 @@ describe("plugin integration", () => {
 			result.messages.length,
 			0,
 			`expected no remaining messages, got ${JSON.stringify(result.messages)}`,
+		);
+	});
+
+	it("auto-import: inserts type imports and annotates through the full plugin pipeline", () => {
+		const linter = new Linter({ configType: "flat" });
+		const code = readFileSync(
+			AUTOIMPORT_FIXTURE_FILENAME,
+			"utf8",
+		);
+		const config = {
+			files: [
+				"**/*.ts",
+			],
+			plugins: {
+				[PLUGIN_NAMESPACE]: plugin,
+			},
+			rules: {
+				[RULE_CONFIG_KEY]: [
+					"error",
+					{
+						variableDeclaration: true,
+					},
+				],
+			},
+			languageOptions: {
+				parser,
+				parserOptions: {
+					project: FIXTURE_TSCONFIG,
+				},
+			},
+		};
+
+		const result = linter.verifyAndFix(
+			code,
+			config,
+			AUTOIMPORT_FIXTURE_FILENAME,
+		);
+
+		const expectedOutput = [
+			"import { getArticles } from \"./services/the-lab-fetch\";",
+			"import type { PaginatedDocs } from \"@test-types/payload\";",
+			"import type { Article } from \"@/payload-types\";",
+			"",
+			"export function processArticles() {",
+			"\tconst result: PaginatedDocs<Article> = getArticles();",
+			"\treturn result;",
+			"}",
+			"",
+		].join("\n");
+
+		assert.strictEqual(
+			result.output,
+			expectedOutput,
+		);
+		assert.strictEqual(
+			result.messages.length,
+			0,
+			`expected no remaining messages, got ${JSON.stringify(result.messages)}`,
+		);
+	});
+
+	it("value import collision: a name already imported as a value is not re-imported", () => {
+		const linter = new Linter({ configType: "flat" });
+		const code = readFileSync(
+			VALUE_COLLISION_FIXTURE_FILENAME,
+			"utf8",
+		);
+		const config = {
+			files: [
+				"**/*.ts",
+			],
+			plugins: {
+				[PLUGIN_NAMESPACE]: plugin,
+			},
+			rules: {
+				[RULE_CONFIG_KEY]: [
+					"error",
+					{
+						variableDeclaration: true,
+					},
+				],
+			},
+			languageOptions: {
+				parser,
+				parserOptions: {
+					project: FIXTURE_TSCONFIG,
+				},
+			},
+		};
+
+		const result = linter.verifyAndFix(
+			code,
+			config,
+			VALUE_COLLISION_FIXTURE_FILENAME,
+		);
+
+		const expectedOutput = [
+			"import { Article } from \"./payload-types\";",
+			"",
+			"export function makeArticle(): Article {",
+			"\treturn { id: 1, title: \"t\", slug: \"s\" };",
+			"}",
+			"",
+			"export function consume() {",
+			"\tconst item: Article = makeArticle();",
+			"\treturn item;",
+			"}",
+			"",
+		].join("\n");
+
+		assert.strictEqual(
+			result.output,
+			expectedOutput,
+		);
+		assert.strictEqual(
+			result.output.includes("import type { Article }"),
+			false,
+			`expected no duplicate type import, got ${JSON.stringify(result.output)}`,
+		);
+		assert.strictEqual(
+			result.messages.length,
+			0,
+			`expected no remaining messages, got ${JSON.stringify(result.messages)}`,
+		);
+	});
+
+	it("multiple declarations in one statement: each binding is annotated independently", () => {
+		const linter = new Linter({ configType: "flat" });
+		const config = {
+			files: [
+				"**/*.ts",
+			],
+			plugins: {
+				[PLUGIN_NAMESPACE]: plugin,
+			},
+			rules: {
+				[RULE_CONFIG_KEY]: [
+					"error",
+					{
+						variableDeclaration: true,
+					},
+				],
+			},
+			languageOptions: {
+				parser,
+				parserOptions: {
+					project: FIXTURE_TSCONFIG,
+				},
+			},
+		};
+
+		const resultConst = linter.verifyAndFix(
+			"const a = 1, b = \"x\", c = true;",
+			config,
+			FIXTURE_FILENAME,
+		);
+
+		assert.strictEqual(
+			resultConst.output,
+			"const a: number = 1, b: string = \"x\", c: boolean = true;",
+		);
+		assert.strictEqual(
+			resultConst.messages.length,
+			0,
+			`expected no remaining messages, got ${JSON.stringify(resultConst.messages)}`,
+		);
+
+		const resultLet = linter.verifyAndFix(
+			"let a = 1, b = \"x\";",
+			config,
+			FIXTURE_FILENAME,
+		);
+
+		assert.strictEqual(
+			resultLet.output,
+			"let a: number = 1, b: string = \"x\";",
+		);
+		assert.strictEqual(
+			resultLet.messages.length,
+			0,
+			`expected no remaining messages, got ${JSON.stringify(resultLet.messages)}`,
+		);
+	});
+
+	it("import insertion at top of file when no imports exist", () => {
+		const linter = new Linter({ configType: "flat" });
+		const code = readFileSync(
+			TOP_IMPORT_FIXTURE_FILENAME,
+			"utf8",
+		);
+		const config = {
+			files: [
+				"**/*.ts",
+			],
+			plugins: {
+				[PLUGIN_NAMESPACE]: plugin,
+			},
+			rules: {
+				[RULE_CONFIG_KEY]: [
+					"error",
+					{
+						variableDeclaration: true,
+					},
+				],
+			},
+			languageOptions: {
+				parser,
+				parserOptions: {
+					project: FIXTURE_TSCONFIG,
+				},
+			},
+		};
+
+		const result = linter.verifyAndFix(
+			code,
+			config,
+			TOP_IMPORT_FIXTURE_FILENAME,
+		);
+
+		const expectedOutput = [
+			"import type { GlobalArticle } from \"@test-types/global-types\";",
+			"",
+			"export function make() {",
+			"\tconst item: GlobalArticle = createGlobalArticle();",
+			"\treturn item;",
+			"}",
+			"",
+			"function createGlobalArticle(): GlobalArticle {",
+			"\treturn { id: 1, title: \"t\", slug: \"s\" };",
+			"}",
+			"",
+		].join("\n");
+
+		assert.strictEqual(
+			result.output,
+			expectedOutput,
+		);
+		assert.strictEqual(
+			result.messages.length,
+			0,
+			`expected no remaining messages, got ${JSON.stringify(result.messages)}`,
+		);
+	});
+
+	it("primitive widening and null skip via the full plugin pipeline", () => {
+		const linter = new Linter({ configType: "flat" });
+		const config = {
+			files: [
+				"**/*.ts",
+			],
+			plugins: {
+				[PLUGIN_NAMESPACE]: plugin,
+			},
+			rules: {
+				[RULE_CONFIG_KEY]: [
+					"error",
+					{
+						variableDeclaration: true,
+					},
+				],
+			},
+			languageOptions: {
+				parser,
+				parserOptions: {
+					project: FIXTURE_TSCONFIG,
+				},
+			},
+		};
+
+		const resultNumber = linter.verifyAndFix(
+			"const n = 42;",
+			config,
+			FIXTURE_FILENAME,
+		);
+
+		assert.strictEqual(
+			resultNumber.output,
+			"const n: number = 42;",
+		);
+		assert.strictEqual(
+			resultNumber.messages.length,
+			0,
+			`expected no remaining messages, got ${JSON.stringify(resultNumber.messages)}`,
+		);
+
+		const resultNull = linter.verifyAndFix(
+			"let n = null;",
+			config,
+			FIXTURE_FILENAME,
+		);
+
+		assert.strictEqual(
+			resultNull.output,
+			"let n = null;",
+		);
+		assert.strictEqual(
+			resultNull.messages.length,
+			0,
+			`expected the null binding to be unreported, got ${JSON.stringify(resultNull.messages)}`,
+		);
+
+		const resultString = linter.verifyAndFix(
+			"const s = \"hi\";",
+			config,
+			FIXTURE_FILENAME,
+		);
+
+		assert.strictEqual(
+			resultString.output,
+			"const s: string = \"hi\";",
+		);
+		assert.strictEqual(
+			resultString.messages.length,
+			0,
+			`expected no remaining messages, got ${JSON.stringify(resultString.messages)}`,
+		);
+	});
+
+	it("parameter and property options through Linter", () => {
+		const linter = new Linter({ configType: "flat" });
+
+		const parameterConfig = {
+			files: [
+				"**/*.ts",
+			],
+			plugins: {
+				[PLUGIN_NAMESPACE]: plugin,
+			},
+			rules: {
+				[RULE_CONFIG_KEY]: [
+					"error",
+					{
+						parameter: true,
+					},
+				],
+			},
+			languageOptions: {
+				parser,
+				parserOptions: {
+					project: FIXTURE_TSCONFIG,
+				},
+			},
+		};
+
+		const resultParameter = linter.verifyAndFix(
+			"function f(a = 1) {}",
+			parameterConfig,
+			FIXTURE_FILENAME,
+		);
+
+		assert.strictEqual(
+			resultParameter.output,
+			"function f(a: number = 1) {}",
+		);
+		assert.strictEqual(
+			resultParameter.messages.length,
+			0,
+			`expected no remaining messages, got ${JSON.stringify(resultParameter.messages)}`,
+		);
+
+		const memberConfig = {
+			files: [
+				"**/*.ts",
+			],
+			plugins: {
+				[PLUGIN_NAMESPACE]: plugin,
+			},
+			rules: {
+				[RULE_CONFIG_KEY]: [
+					"error",
+					{
+						memberVariableDeclaration: true,
+					},
+				],
+			},
+			languageOptions: {
+				parser,
+				parserOptions: {
+					project: FIXTURE_TSCONFIG,
+				},
+			},
+		};
+
+		const resultMember = linter.verifyAndFix(
+			"class C { x = 1; }",
+			memberConfig,
+			FIXTURE_FILENAME,
+		);
+
+		assert.strictEqual(
+			resultMember.output,
+			"class C { x: number = 1; }",
+		);
+		assert.strictEqual(
+			resultMember.messages.length,
+			0,
+			`expected no remaining messages, got ${JSON.stringify(resultMember.messages)}`,
 		);
 	});
 

@@ -81,8 +81,6 @@ export interface CheckParametersParams {
 export interface ShouldSkipVariableDeclaratorParams {
 	node: TSESTree.VariableDeclarator;
 	variableDeclaration: boolean;
-	arrayDestructuring: boolean;
-	objectDestructuring: boolean;
 	variableDeclarationIgnoreFunction: boolean;
 }
 
