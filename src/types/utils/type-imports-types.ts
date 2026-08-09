@@ -173,7 +173,7 @@ export interface CollectSpecifierNamesParams {
 export interface BuildSingleModuleFixParams {
 	fixer: TSESLint.RuleFixer;
 	existingImport: TSESTree.ImportDeclaration | undefined;
-	lastImport: TSESTree.ImportDeclaration | undefined;
+	firstImport: TSESTree.ImportDeclaration | undefined;
 	moduleSpecifier: string;
 	sortedNames: string[];
 }

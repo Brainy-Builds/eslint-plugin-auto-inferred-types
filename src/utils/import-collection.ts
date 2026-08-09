@@ -165,6 +165,37 @@ function findLastImportDeclaration(
 }
 
 /**
+ * Find the first import declaration in the program body. Returns
+ * `undefined` when no import declarations exist.
+ *
+ * @param {TSESTree.Program} programNode - The program AST root.
+ * @returns {TSESTree.ImportDeclaration | undefined} The first import declaration, or `undefined`.
+ */
+function findFirstImportDeclaration(
+	programNode: TSESTree.Program,
+): TSESTree.ImportDeclaration | undefined {
+	let firstImport: TSESTree.ImportDeclaration | undefined;
+
+	for (
+		let statementIndex: number = 0;
+		statementIndex < programNode.body.length;
+		statementIndex++
+	) {
+		const statement: TSESTree.ProgramStatement = programNode.body[statementIndex];
+
+		if (
+			statement.type !== AST_NODE_TYPES.ImportDeclaration
+		) {
+			break;
+		}
+
+		firstImport ??= statement;
+	}
+
+	return firstImport;
+}
+
+/**
  * Add each specifier's local binding name to the target set.
  *
  * @param {CollectSpecifierNamesParams} params - The parameters object.
@@ -194,4 +225,5 @@ export {
 	collectAllImportedNames,
 	collectImportDeclarationsBySource,
 	findLastImportDeclaration,
+	findFirstImportDeclaration,
 };

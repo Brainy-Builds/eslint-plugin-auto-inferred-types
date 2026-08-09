@@ -136,17 +136,17 @@ describe("plugin integration", () => {
 			AUTOIMPORT_FIXTURE_FILENAME,
 		);
 
-		const expectedOutput = [
-			"import { getArticles } from \"./services/the-lab-fetch\";",
-			"import type { PaginatedDocs } from \"@test-types/payload\";",
-			"import type { Article } from \"@/payload-types\";",
-			"",
-			"export function processArticles() {",
-			"\tconst result: PaginatedDocs<Article> = getArticles();",
-			"\treturn result;",
-			"}",
-			"",
-		].join("\n");
+	const expectedOutput = [
+		"import type { PaginatedDocs } from \"@test-types/payload\";",
+		"import type { Article } from \"@/payload-types\";",
+		"import { getArticles } from \"./services/the-lab-fetch\";",
+		"",
+		"export function processArticles() {",
+		"\tconst result: PaginatedDocs<Article> = getArticles();",
+		"\treturn result;",
+		"}",
+		"",
+	].join("\n");
 
 		assert.strictEqual(
 			result.output,

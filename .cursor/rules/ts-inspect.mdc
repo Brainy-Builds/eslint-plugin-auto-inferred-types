@@ -1,7 +1,7 @@
 ---
 description: Use ts-inspect for exact TypeScript semantic type information (parameters, return types, properties, signatures, definitions, type at a location) instead of reading many source files or guessing from call sites.
-priority: high
-alwaysApply: true
+globs: ["**/*.ts", "**/*.tsx"]
+alwaysApply: false
 ---
 
 # ts-inspect: Semantic Type Information

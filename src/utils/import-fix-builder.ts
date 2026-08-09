@@ -6,7 +6,7 @@ import {
 	collectAllImportedNames,
 	collectExistingTypeImports,
 	collectImportDeclarationsBySource,
-	findLastImportDeclaration,
+	findFirstImportDeclaration,
 } from "@utils/import-collection";
 import {
 	resolveIdentifiersToModules,
@@ -137,7 +137,7 @@ function buildImportTypeFixes(
 	}
 
 	const importDeclarations: Map<string, TSESTree.ImportDeclaration> = collectImportDeclarationsBySource(programNode);
-	const lastImport: TSESTree.ImportDeclaration | undefined = findLastImportDeclaration(programNode);
+	const firstImport: TSESTree.ImportDeclaration | undefined = findFirstImportDeclaration(programNode);
 	const fixes: TSESLint.RuleFix[] = [];
 
 	const moduleSpecifiers: string[] = [...importsByModule.keys()];
@@ -162,7 +162,7 @@ function buildImportTypeFixes(
 		const fix: TSESLint.RuleFix | undefined = buildSingleModuleFix({
 			fixer,
 			existingImport,
-			lastImport,
+			firstImport,
 			moduleSpecifier,
 			sortedNames,
 		});
@@ -221,12 +221,15 @@ function resolveImportsByModule(
 /**
  * Build a single fixer operation for one module's import. Appends to an
  * existing type import when possible; otherwise inserts a new declaration
- * after the last import (or at the top of the file).
+ * before the first import (or at the top of the file when no imports exist).
+ * Inserting before the first import lets `import/order`'s own `--fix`
+ * reorder the new declaration to the correct group position, avoiding
+ * fix-range conflicts between the two rules.
  *
  * @param {BuildSingleModuleFixParams} params - The parameters object.
  * @param {TSESLint.RuleFixer} params.fixer - The ESLint fixer.
  * @param {TSESTree.ImportDeclaration | undefined} params.existingImport - An existing import from the same module.
- * @param {TSESTree.ImportDeclaration | undefined} params.lastImport - The last import declaration in the file.
+ * @param {TSESTree.ImportDeclaration | undefined} params.firstImport - The first import declaration in the file.
  * @param {string} params.moduleSpecifier - The module specifier string.
  * @param {string[]} params.sortedNames - The sorted names to import.
  * @returns {TSESLint.RuleFix | undefined} The fixer operation, or `undefined` when no fix applies.
@@ -237,7 +240,7 @@ function buildSingleModuleFix(
 	const {
 		fixer,
 		existingImport,
-		lastImport,
+		firstImport,
 		moduleSpecifier,
 		sortedNames,
 	}: BuildSingleModuleFixParams = params;
@@ -260,11 +263,11 @@ function buildSingleModuleFix(
 	const importStatement: string = `import type { ${sortedNames.join(", ")} } from "${moduleSpecifier}";`;
 
 	if (
-		lastImport !== undefined
+		firstImport !== undefined
 	) {
-		const insertFix: TSESLint.RuleFix = fixer.insertTextAfter(
-			lastImport,
-			`\n${importStatement}`,
+		const insertFix: TSESLint.RuleFix = fixer.insertTextBefore(
+			firstImport,
+			`${importStatement}\n`,
 		);
 		return insertFix;
 	}

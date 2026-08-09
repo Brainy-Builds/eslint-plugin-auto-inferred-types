@@ -5,6 +5,10 @@ import {
 import ts from "typescript";
 
 import {
+	MAX_INFERRED_TYPE_LENGTH,
+} from "@config/rules/typedef-limits";
+
+import {
 	resolveAliasedSymbol,
 } from "@utils/symbol-resolution";
 import {
@@ -30,7 +34,10 @@ import type {
  * Skips `any`, `never`, error types, `void`, and empty text. Gates `null`
  * to `const`-only bindings via `isConstVariableDeclarationInitializer` so
  * that `let x = null` is not unsoundly narrowed. Widens literal types to
- * their primitive counterparts (`42` -> `number`).
+ * their primitive counterparts (`42` -> `number`). When the widened type
+ * text exceeds `MAX_INFERRED_TYPE_LENGTH` and the initializer is a property
+ * access on a named type, produces a shorter indexed-access form (e.g.
+ * `Article["builderData"]` instead of the expanded object shape).
  *
  * @param {GetInferredTypeTextParams} params - The parameters object.
  * @param {Readonly<TSESLint.RuleContext<string, unknown[]>>} params.context - The ESLint rule context.
@@ -56,25 +63,99 @@ function getInferredTypeText(
 	}
 
 	const services: ParserServicesWithTypeInformation = ESLintUtils.getParserServices(context);
-	const checker: ts.TypeChecker = services.program.getTypeChecker();
 	const type: ts.Type = services.getTypeAtLocation(inferenceNode);
+
+	const guardResult: GuardResult = runTypeGuards({
+		type,
+		inferenceNode,
+		services,
+	});
+	if (
+		guardResult.rejected
+	) {
+		const rejected: undefined = undefined;
+		return rejected;
+	}
+
+	const checker: ts.TypeChecker = services.program.getTypeChecker();
+	const tsNode: ts.Node = services.esTreeNodeToTSNodeMap.get(inferenceNode);
+	const formatFlags: ts.TypeFormatFlags = (
+		ts.TypeFormatFlags.NoTruncation
+		| ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope
+	);
+	const rawTypeText: string = checker.typeToString(
+		type,
+		tsNode,
+		formatFlags,
+	);
+	const typeText: string = rawTypeText.trim();
+
+	const widened: string = widenLiteralTypeAnnotation({
+		type,
+		checker,
+		typeText,
+	});
+
+	const shortened: string | undefined = shortenViaIndexedAccess({
+		inferenceNode,
+		typeText: widened,
+		services,
+	});
+
+	const result: string | undefined = shortened ?? widened;
+
+	return result;
+}
+
+/**
+ * Result of running the type guard checks on an inferred type.
+ */
+interface GuardResult {
+	rejected: boolean;
+}
+
+/**
+ * Run all type-safety guards (any, never, error, void/empty, error-like,
+ * null-on-let) and return whether the type should be rejected. Each guard
+ * mirrors a `return undefined` clause previously inlined in
+ * `getInferredTypeText`.
+ *
+ * @param {object} params - The parameters object.
+ * @param {ts.Type} params.type - The TypeScript type to check.
+ * @param {TSESTree.Node} params.inferenceNode - The initializer node.
+ * @param {ParserServicesWithTypeInformation} params.services - The parser services with type info.
+ * @returns {GuardResult} Whether the type was rejected by any guard.
+ */
+function runTypeGuards(
+	params: {
+		type: ts.Type;
+		inferenceNode: TSESTree.Node;
+		services: ParserServicesWithTypeInformation;
+	},
+): GuardResult {
+	const {
+		type,
+		inferenceNode,
+		services,
+	}: { type: ts.Type; inferenceNode: TSESTree.Node; services: ParserServicesWithTypeInformation; } = params;
 
 	const isAnyType: boolean = (type.flags & ts.TypeFlags.Any) !== 0;
 	if (
 		isAnyType
 	) {
-		const skippedAny: undefined = undefined;
-		return skippedAny;
+		const rejected: GuardResult = { rejected: true };
+		return rejected;
 	}
 
 	const isNeverType: boolean = (type.flags & ts.TypeFlags.Never) !== 0;
 	if (
 		isNeverType
 	) {
-		const skippedNever: undefined = undefined;
-		return skippedNever;
+		const rejected: GuardResult = { rejected: true };
+		return rejected;
 	}
 
+	const checker: ts.TypeChecker = services.program.getTypeChecker();
 	const hasError: boolean = typeContainsError({
 		type,
 		checker,
@@ -82,8 +163,8 @@ function getInferredTypeText(
 	if (
 		hasError
 	) {
-		const skippedError: undefined = undefined;
-		return skippedError;
+		const rejected: GuardResult = { rejected: true };
+		return rejected;
 	}
 
 	const tsNode: ts.Node = services.esTreeNodeToTSNodeMap.get(inferenceNode);
@@ -105,8 +186,8 @@ function getInferredTypeText(
 	if (
 		isEmptyOrVoid
 	) {
-		const skippedVoid: undefined = undefined;
-		return skippedVoid;
+		const rejected: GuardResult = { rejected: true };
+		return rejected;
 	}
 
 	const isErrorLike: boolean = (
@@ -117,8 +198,8 @@ function getInferredTypeText(
 	if (
 		isErrorLike
 	) {
-		const skippedErrorLike: undefined = undefined;
-		return skippedErrorLike;
+		const rejected: GuardResult = { rejected: true };
+		return rejected;
 	}
 
 	if (
@@ -128,18 +209,261 @@ function getInferredTypeText(
 		if (
 			isConstInitializer === false
 		) {
-			const skippedNullLet: undefined = undefined;
-			return skippedNullLet;
+			const rejected: GuardResult = { rejected: true };
+			return rejected;
 		}
 	}
 
-	const widened: string = widenLiteralTypeAnnotation({
-		type,
-		checker,
-		typeText,
-	});
+	const accepted: GuardResult = { rejected: false };
+	return accepted;
+}
 
-	return widened;
+/**
+ * When the inferred type text exceeds `MAX_INFERRED_TYPE_LENGTH`, attempt to
+ * produce a shorter annotation via an indexed-access form. Two patterns are
+ * handled:
+ *
+ * 1. Property access (`article.builderData`): if the object's type has a
+ *    named symbol (e.g. `Article`), the annotation `Article["builderData"]`
+ *    is equivalent to the expanded type but far shorter.
+ * 2. Element access (`arr[i]`): if the array variable has an explicit type
+ *    annotation in the source code (e.g. `NonNullable<Article["builderData"]>["sections"]`),
+ *    the annotation `AnnotationText[number]` is equivalent to the element
+ *    type but far shorter.
+ *
+ * Returns `undefined` when no shorter form applies.
+ *
+ * @param {object} params - The parameters object.
+ * @param {TSESTree.Node} params.inferenceNode - The initializer node.
+ * @param {string} params.typeText - The full widened type text.
+ * @param {ParserServicesWithTypeInformation} params.services - The parser services with type info.
+ * @returns {string | undefined} The shorter indexed-access type text, or `undefined`.
+ */
+function shortenViaIndexedAccess(
+	params: {
+		inferenceNode: TSESTree.Node;
+		typeText: string;
+		services: ParserServicesWithTypeInformation;
+	},
+): string | undefined {
+	const {
+		inferenceNode,
+		typeText,
+		services,
+	}: { inferenceNode: TSESTree.Node; typeText: string; services: ParserServicesWithTypeInformation; } = params;
+
+	if (
+		typeText.length <= MAX_INFERRED_TYPE_LENGTH
+	) {
+		const noShortening: undefined = undefined;
+		return noShortening;
+	}
+
+	if (
+		inferenceNode.type === AST_NODE_TYPES.MemberExpression
+	) {
+		const memberResult: string | undefined = shortenMemberExpression({
+			memberExpr: inferenceNode,
+			services,
+		});
+		return memberResult;
+	}
+
+	if (
+		inferenceNode.type === AST_NODE_TYPES.ChainExpression
+	) {
+		const chainResult: string | undefined = shortenChainExpression({
+			chainExpr: inferenceNode,
+			services,
+		});
+		return chainResult;
+	}
+
+	const noShortening: undefined = undefined;
+	return noShortening;
+}
+
+/**
+ * Produce a shorter indexed-access type for a `MemberExpression` initializer.
+ * Two cases are handled:
+ *
+ * 1. Non-computed (`article.builderData`): when the object's type has a
+ *    named symbol, the annotation `SymbolName["prop"]` is equivalent to
+ *    the full expanded type.
+ * 2. Computed (`arr[i]`): when the array variable has an explicit type
+ *    annotation in the source code, the annotation `AnnotationText[number]`
+ *    is equivalent to the element type.
+ *
+ * @param {object} params - The parameters object.
+ * @param {TSESTree.MemberExpression} params.memberExpr - The member expression.
+ * @param {ParserServicesWithTypeInformation} params.services - The parser services with type info.
+ * @returns {string | undefined} The shorter type text, or `undefined`.
+ */
+function shortenMemberExpression(
+	params: {
+		memberExpr: TSESTree.MemberExpression;
+		services: ParserServicesWithTypeInformation;
+	},
+): string | undefined {
+	const {
+		memberExpr,
+		services,
+	}: { memberExpr: TSESTree.MemberExpression; services: ParserServicesWithTypeInformation; } = params;
+
+	if (
+		memberExpr.computed === true
+	) {
+		const elementResult: string | undefined = shortenElementAccess({
+			memberExpr,
+			services,
+		});
+		return elementResult;
+	}
+
+	const propertyNode: TSESTree.Identifier = memberExpr.property as TSESTree.Identifier;
+	const propertyName: string = propertyNode.name;
+
+	const checker: ts.TypeChecker = services.program.getTypeChecker();
+	const objectNode: TSESTree.Node = memberExpr.object;
+	const objectType: ts.Type = services.getTypeAtLocation(objectNode);
+	const objectSymbol: ts.Symbol | undefined = objectType.aliasSymbol ?? objectType.getSymbol();
+
+	if (
+		objectSymbol === undefined
+	) {
+		const noShortening: undefined = undefined;
+		return noShortening;
+	}
+
+	const resolvedSymbol: ts.Symbol = resolveAliasedSymbol({
+		symbol: objectSymbol,
+		checker,
+	});
+	const declarations: readonly ts.Declaration[] | undefined = resolvedSymbol.declarations;
+
+	if (
+		declarations === undefined
+		|| declarations.length === 0
+	) {
+		const noShortening: undefined = undefined;
+		return noShortening;
+	}
+
+	const indexedType: string = `${resolvedSymbol.name}["${propertyName}"]`;
+
+	if (
+		indexedType.length > MAX_INFERRED_TYPE_LENGTH
+	) {
+		const stillTooLong: undefined = undefined;
+		return stillTooLong;
+	}
+
+	return indexedType;
+}
+
+/**
+ * Produce a shorter indexed-access type for a computed `MemberExpression`
+ * (element access, e.g. `arr[i]`). When the array variable has an explicit
+ * type annotation in the source code, the annotation
+ * `AnnotationText[number]` is equivalent to the element type but avoids
+ * expanding the full object shape.
+ *
+ * @param {object} params - The parameters object.
+ * @param {TSESTree.MemberExpression} params.memberExpr - The computed member expression.
+ * @param {ParserServicesWithTypeInformation} params.services - The parser services with type info.
+ * @returns {string | undefined} The shorter type text, or `undefined`.
+ */
+function shortenElementAccess(
+	params: {
+		memberExpr: TSESTree.MemberExpression;
+		services: ParserServicesWithTypeInformation;
+	},
+): string | undefined {
+	const {
+		memberExpr,
+		services,
+	}: { memberExpr: TSESTree.MemberExpression; services: ParserServicesWithTypeInformation; } = params;
+
+	const arrayNode: TSESTree.Node = memberExpr.object;
+
+	if (
+		arrayNode.type !== AST_NODE_TYPES.Identifier
+	) {
+		const noShortening: undefined = undefined;
+		return noShortening;
+	}
+
+	const arrayIdentifier: TSESTree.Identifier = arrayNode;
+	const tsArrayNode: ts.Node = services.esTreeNodeToTSNodeMap.get(arrayIdentifier);
+	const checker: ts.TypeChecker = services.program.getTypeChecker();
+	const arraySymbol: ts.Symbol | undefined = checker.getSymbolAtLocation(tsArrayNode);
+
+	if (
+		arraySymbol?.valueDeclaration === undefined
+	) {
+		const noShortening: undefined = undefined;
+		return noShortening;
+	}
+
+	const arrayDecl: ts.Node = arraySymbol.valueDeclaration;
+	if (
+		!ts.isVariableDeclaration(arrayDecl)
+		|| arrayDecl.type === undefined
+	) {
+		const noShortening: undefined = undefined;
+		return noShortening;
+	}
+
+	const sourceFile: ts.SourceFile = arrayDecl.getSourceFile();
+	const annotationText: string = arrayDecl.type.getText(sourceFile).trim();
+
+	const elementType: string = `${annotationText}[number]`;
+
+	if (
+		elementType.length > MAX_INFERRED_TYPE_LENGTH
+	) {
+		const stillTooLong: undefined = undefined;
+		return stillTooLong;
+	}
+
+	return elementType;
+}
+
+/**
+ * Handle a `ChainExpression` initializer (optional chaining). Unwraps the
+ * inner expression and delegates to `shortenMemberExpression` when the inner
+ * expression is a `MemberExpression`.
+ *
+ * @param {object} params - The parameters object.
+ * @param {TSESTree.ChainExpression} params.chainExpr - The chain expression.
+ * @param {ParserServicesWithTypeInformation} params.services - The parser services with type info.
+ * @returns {string | undefined} The shorter type text, or `undefined`.
+ */
+function shortenChainExpression(
+	params: {
+		chainExpr: TSESTree.ChainExpression;
+		services: ParserServicesWithTypeInformation;
+	},
+): string | undefined {
+	const {
+		chainExpr,
+		services,
+	}: { chainExpr: TSESTree.ChainExpression; services: ParserServicesWithTypeInformation; } = params;
+
+	const inner: TSESTree.Node = chainExpr.expression;
+
+	if (
+		inner.type !== AST_NODE_TYPES.MemberExpression
+	) {
+		const noShortening: undefined = undefined;
+		return noShortening;
+	}
+
+	const memberResult: string | undefined = shortenMemberExpression({
+		memberExpr: inner,
+		services,
+	});
+	return memberResult;
 }
 
 /**
