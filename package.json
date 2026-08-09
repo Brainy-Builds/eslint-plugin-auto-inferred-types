@@ -1,6 +1,6 @@
 {
     "name": "eslint-plugin-auto-inferred-types",
-    "version": "0.1.4",
+    "version": "0.1.5",
     "description": "ESLint plugin that detects missing type annotations in TypeScript and autofixes them from the compiler's type inference, including auto-import of referenced types",
     "license": "MIT",
     "author": {

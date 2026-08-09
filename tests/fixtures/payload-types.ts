@@ -19,6 +19,20 @@ export interface Article {
 				id?: string | null;
 			}[];
 		};
+		outline?: {
+			sections?: {
+				heading?: string | null;
+				subheadings?: {
+					subheading?: string | null;
+					id?: string | null;
+				}[];
+				keyPoints?: {
+					point?: string | null;
+					id?: string | null;
+				}[];
+				id?: string | null;
+			}[] | null;
+		};
 		sections?: {
 			heading?: string | null;
 			subheadings?: {

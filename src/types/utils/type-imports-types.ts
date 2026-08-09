@@ -1,4 +1,5 @@
 import type {
+	ParserServicesWithTypeInformation,
 	TSESLint,
 	TSESTree,
 } from "@typescript-eslint/utils";
@@ -83,6 +84,30 @@ export interface QualifyKnownGlobalTypeParams {
 	type: ts.Type;
 	typeText: string;
 	checker: ts.TypeChecker;
+}
+
+/**
+ * Parameter object for `shortenViaAliasSymbol`.
+ */
+export interface ShortenViaAliasSymbolParams {
+	type: ts.Type;
+	typeText: string;
+	checker: ts.TypeChecker;
+	tsNode: ts.Node;
+}
+
+/**
+ * Parameter object for `resolveObjectSymbolFromUnion`.
+ */
+export interface ResolveObjectSymbolFromUnionParams {
+	objectType: ts.Type;
+}
+
+/**
+ * Parameter object for `resolveResultTypeSymbol`.
+ */
+export interface ResolveResultTypeSymbolParams {
+	resultType: ts.Type;
 }
 
 /**
@@ -185,4 +210,14 @@ export interface ResolveImportsByModuleParams {
 	context: Readonly<TSESLint.RuleContext<string, unknown[]>>;
 	inferenceNode: TSESTree.Node;
 	identifiers: string[];
+}
+
+/**
+ * Parameter object for `shortenViaSameFileInterface`.
+ */
+export interface ShortenViaSameFileInterfaceParams {
+	context: Readonly<TSESLint.RuleContext<string, unknown[]>>;
+	inferenceNode: TSESTree.Node;
+	services: ParserServicesWithTypeInformation;
+	typeText: string;
 }
