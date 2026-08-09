@@ -15,3 +15,6 @@
 
 # ES Lint Source Code
 /_source-eslint
+
+# scip
+/tools/scip

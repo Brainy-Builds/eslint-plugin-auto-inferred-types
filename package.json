@@ -51,11 +51,18 @@
         "lint:fix": "eslint . --fix",
         "build": "tsup",
         "prepublishOnly": "npm run build",
-        "test": "npm run build && mocha --forbid-only -R progress -t 10000 -c \"tests/lib/**/*.js\""
+        "test": "npm run build && mocha --forbid-only -R progress -t 10000 -c \"tests/lib/**/*.js\"",
+        "scip:index": "scip-typescript index --output tools/scip/index.scip",
+        "scip:stats": "tools/scip/scip stats --from tools/scip/index.scip",
+        "scip:json": "tools/scip/scip print --json tools/scip/index.scip",
+        "scip:convert": "tools/scip/scip expt-convert --output tools/scip/scip.db tools/scip/index.scip",
+        "scip:sqlite": "sqlite3 tools/scip/scip.db",
+        "scip:snapshot": "tools/scip/scip snapshot --from tools/scip/index.scip --to tools/scip/scip-snapshot --strict=false"
     },
     "devDependencies": {
         "@eslint/eslintrc": "^3.3.0",
         "@eslint/js": "^10.0.0",
+        "@sourcegraph/scip-typescript": "^0.4.0",
         "@types/express": "^5.0.6",
         "@types/node": "^26.1.2",
         "@types/react": "^19.2.18",
