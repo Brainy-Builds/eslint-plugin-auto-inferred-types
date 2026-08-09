@@ -46,6 +46,10 @@ import importPlugin from "eslint-plugin-import-x";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+import {
+	diagnosticProcessor,
+} from "./eslint/diagnostic-processor.js";
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
@@ -285,6 +289,21 @@ const config = [
 	// typedef rule. It requires type information, which the PRIMARY TYPESCRIPT
 	// CONFIGURATION block below supplies via parserOptions.project.
 	autoInferredTypesPlugin.configs.recommended,
+
+	// - DIAGNOSTIC GUIDANCE PROCESSOR ----------------------
+	// Appends project-specific remediation (from ./eslint/diagnostic-messages.js)
+	// to every diagnostic emitted by standard ESLint, typescript-eslint,
+	// import-x, and @eslint-react rules. Placed as a standalone matching object
+	// so it applies to .ts and .tsx alike; eslint.config.react.js re-states the
+	// same processor object for .tsx files after its own preset additions.
+	// Detection stays with the original rule implementations; only the message
+	// text is augmented. no-restricted-syntax / no-restricted-imports are
+	// intentionally unmapped (they already carry selector-specific messages).
+	{
+		files: [...TYPE_SCRIPT_FILES],
+		processor: diagnosticProcessor,
+	},
+
 
 	// ══════════════════════════════════════════════════════════════════════════
 	// PRIMARY TYPESCRIPT CONFIGURATION
