@@ -12,7 +12,7 @@ An ESLint plugin for TypeScript that detects missing type annotations and autofi
 
 <a href="https://brainybuilds.com/" target="_blank" rel="noopener noreferrer"><img src="https://brainybuilds.com/favicon.svg" alt="Brainy Builds" width="42" height="42" /> **Brainy Builds**</a>
 
-eslint-plugin-auto-inferred-types is sponsored by [BrainyBuilds](https://brainybuilds.com/). Thank you for supporting the project!
+eslint-plugin-auto-inferred-types is sponsored by [Brainy Builds](https://brainybuilds.com/). Thank you for supporting the project!
 
 </div>
 
@@ -173,10 +173,10 @@ Set `debug: true` to emit structured diagnostics to `process.stderr`. Each line 
 
 ## Development / contributing
 
-Contributions are welcome. Please open an issue first to discuss changes: https://github.com/LeoMarinDev/eslint-plugin-auto-inferred-types/issues
+Contributions are welcome. Please open an issue first to discuss changes: https://github.com/Brainy-Builds/eslint-plugin-auto-inferred-types/issues
 
 ```bash
-git clone https://github.com/LeoMarinDev/eslint-plugin-auto-inferred-types.git
+git clone https://github.com/Brainy-Builds/eslint-plugin-auto-inferred-types.git
 cd eslint-plugin-auto-inferred-types
 npm install
 npm test
@@ -185,4 +185,4 @@ npm run build
 
 ## License
 
-MIT License - https://github.com/LeoMarinDev/eslint-plugin-auto-inferred-types
+MIT License - https://github.com/Brainy-Builds/eslint-plugin-auto-inferred-types
